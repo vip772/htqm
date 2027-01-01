@@ -49,6 +49,6 @@ scripts/check-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-- GitHub Actions 在 Linux x86-64 上跑业务规则、SQLite、备份和导出测试，并在独立 Android 14 模拟器中跑登记流程。可在 Actions 查看具体执行结果。Robolectric 所依赖的部分原生库不支持 Linux ARM64；该环境可定向运行 `:app:testDebugUnitTest --tests com.hongtai.qimao.RulesTest`，不等同于全量验证。
+- GitHub Actions 在 Linux 上运行 JVM 业务规则测试，再在独立的 Android 14 x86_64 模拟器内直接验证 SQLite、加密备份、工作表和页面登记流程。数据库测试仅使用内存库。可在 Actions 查看各项执行结果。单独运行 JVM 测试不代表已进行 Android 测试。
 - Debug 包使用 `.debug` 后缀，数据与正式应用独立。CI 仅归档未签名构建产物，不可直接安装。正式包在受信任的本机离线签名，详见 [签名及升级](docs/release.md)。
 - [协作约定](AGENTS.md) · [验收清单](docs/acceptance.md)

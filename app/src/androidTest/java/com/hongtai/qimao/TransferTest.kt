@@ -6,15 +6,13 @@ import com.hongtai.qimao.data.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@RunWith(AndroidJUnit4::class)
 class TransferTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val sample = Draft("样例甲", "00000001", Kind.NORMAL, LocalDate.now(), model = "样车<&>", note = "=1+2")

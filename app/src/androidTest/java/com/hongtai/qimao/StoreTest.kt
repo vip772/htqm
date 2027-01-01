@@ -6,16 +6,14 @@ import com.hongtai.qimao.data.*
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@RunWith(AndroidJUnit4::class)
 class StoreTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val now = LocalDateTime.of(2026, 3, 2, 12, 30)
