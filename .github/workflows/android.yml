@@ -1,0 +1,76 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tests and unsigned release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Unit and database tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Lint and build
+        run: ./gradlew --no-daemon :app:lintRelease :app:assembleRelease
+      - name: Inspect release permissions and identity
+        run: scripts/check-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Archive unsigned package only
+        uses: actions/upload-artifact@v4
+        with:
+          name: htqm-unsigned-${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  emulator:
+    name: Registration flow on Android 14
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Prepare disposable Android device
+        run: |
+          sudo chown "$USER" /dev/kvm
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          echo no | avdmanager create avd -n showroom -k 'system-images;android-34;google_apis;x86_64' -d pixel_6
+      - name: Build debug and tests
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Test on isolated emulator
+        timeout-minutes: 12
+        run: |
+          "$ANDROID_HOME/emulator/emulator" @showroom -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none >"$RUNNER_TEMP/device.log" 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -50 "$RUNNER_TEMP/device.log"; exit 1; }
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest

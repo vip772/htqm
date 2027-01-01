@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Hongtai" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C1625</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#A6CCF9</item>
+    </style>
+</resources>
