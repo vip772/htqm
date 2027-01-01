@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,8 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
     val vm = LocalLedger.current
     val context = LocalContext.current
     val prior = defaults.edit
+    val focus = LocalFocusManager.current
+    var missingKind by rememberSaveable { mutableStateOf(false) }
     var phone by rememberSaveable { mutableStateOf(defaults.person?.phone.orEmpty()) }
     var name by rememberSaveable { mutableStateOf(defaults.person?.name.orEmpty()) }
     var accepted by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -119,7 +122,7 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
             }
         }
         Panel {
-            ManualKind(kind) { kind = it; changed = true }
+            ManualKind(kind) { kind = it; missingKind = false; changed = true }
             Field("意向车型", model, 100, "model") { model = it; changed = true }
             Suggestions(defaults.models, model) { model = it; changed = true }
             Field("购车预算（如 12～15 万）", budget, 40) { budget = it; changed = true }
@@ -143,9 +146,13 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
                 if (due != null && !vm.remind) Hint("已安排的事项可在跟进页查看，系统通知请在设置中开启。")
             } else Hint("原登记时间  ${prior.created.localTime().format(stampFormat)}")
         }
+        if (missingKind) {
+            Text("请手动选择客户类型", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+        }
         SaveButton(if (prior != null) "保存修改" else "保存进店记录") {
+            focus.clearFocus()
             if (kind == null) {
-                vm.message("请手动选择客户类型")
+                missingKind = true
             } else if (found != null && owner == null) {
                 vm.message(if (found.removed == null) "请先确认已有档案" else "请先从回收站恢复客户")
             } else {

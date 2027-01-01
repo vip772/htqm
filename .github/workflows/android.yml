@@ -106,7 +106,7 @@ jobs:
                   print(test.get('classname'), test.get('name'))
                   for error in test:
                       if error.tag in ('error', 'failure'):
-                          print(error.get('message', '')[:1000])
+                          print((error.get('message') or error.text or '')[:1200])
                   if not list(test.iter('skipped')):
                       seen.add((test.get('classname'), test.get('name')))
           if len(seen) < 6:
