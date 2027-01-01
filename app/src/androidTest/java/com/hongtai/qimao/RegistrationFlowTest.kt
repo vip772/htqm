@@ -24,6 +24,14 @@ class RegistrationFlowTest {
         ui.waitUntil(12_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    // The editable name also matches hasText(name). The list-only action cannot appear until
+    // the asynchronous transaction has succeeded and the form has been popped.
+    private fun awaitDailyList(name: String) {
+        tag("add-visit").assertExists()
+        ui.onNodeWithTag("submit").assertDoesNotExist()
+        see(name)
+    }
+
     @Test fun manuallyClassifyThenLinkASecondVisitOnAnotherDay() {
         val store = (ui.activity.application as HongtaiApp).db
         val today = LocalDate.now()
@@ -39,9 +47,9 @@ class RegistrationFlowTest {
         tag("submit").performScrollTo().performClick()
         see("请手动选择客户类型")
         assertNull(store.findPhone(phone))
-        tag("kind-NORMAL").performScrollTo().performClick()
+        tag("kind-NORMAL").performScrollTo().performClick().assertIsSelected()
         tag("submit").performScrollTo().performClick()
-        see(name)
+        awaitDailyList(name)
         val id = requireNotNull(store.findPhone(phone)).id
         assertEquals(Kind.NORMAL, store.detail(id).visits.single().kind)
         tag("yesterday").performClick()
@@ -49,10 +57,9 @@ class RegistrationFlowTest {
         tag("add-visit").performClick()
         tag("phone").performTextInput(phone)
         tag("link-existing").performScrollTo().performClick()
-        tag("kind-INTENT").performScrollTo().performClick()
+        tag("kind-INTENT").performScrollTo().performClick().assertIsSelected()
         tag("submit").performScrollTo().performClick()
-        tag("add-visit").assertExists()
-        see(name)
+        awaitDailyList(name)
         val history = store.detail(id).visits
         assertEquals(2, history.size)
         assertEquals(listOf(today, today.minusDays(1)), history.map { it.at.toLocalDate() })
@@ -61,6 +68,8 @@ class RegistrationFlowTest {
         assertEquals(1, store.search(Filter(text = phone)).size)
         tag("client-${history.last().id}").performClick()
         see("客户详情")
+        ui.waitUntil(12_000) { ui.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("所选进店记录"))
         see("所选进店记录")
     }
 }
