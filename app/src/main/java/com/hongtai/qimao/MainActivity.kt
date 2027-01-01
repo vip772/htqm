@@ -45,8 +45,7 @@ class MainActivity : FragmentActivity() {
         prompt = BiometricPrompt(this, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = model.authenticated()
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                model.authTarget = null
-                if (model.locked) model.lockHint = errString.toString() else model.message("验证已取消")
+                model.authenticationError(errString.toString())
             }
         })
         if (savedInstanceState == null && intent.action == Reminders.OPEN) model.openTasks()
@@ -83,9 +82,9 @@ class MainActivity : FragmentActivity() {
         (application as HongtaiApp).reconcileReminders()
     }
 
-    override fun onStop() {
-        if (model.lockEnabled && !isChangingConfigurations) model.locked = true
-        super.onStop()
+    override fun onResume() {
+        super.onResume()
+        if (model.lockEnabled) (application as HongtaiApp).checkDeviceLock()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -100,7 +99,7 @@ class MainActivity : FragmentActivity() {
             if (model.locked) model.lockHint = reason else model.message(reason)
             return
         }
-        model.authTarget = enable
+        if (!model.beginAuthentication(enable)) return
         prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
             .setTitle("宏泰汽贸").setSubtitle(when (enable) { true -> "开启应用锁"; false -> "关闭应用锁"; null -> "验证身份以查看客户" })
             .setAllowedAuthenticators(methods).build())

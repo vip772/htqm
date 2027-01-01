@@ -35,7 +35,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     private val app = application as HongtaiApp
     private val settings = app.prefs
     val db = app.db
-    class Notice(val text: String, val page: Page?, val tab: Tab)
+    class Notice(val text: String, val page: Page?, val tab: Tab, val centered: Boolean = false)
     var notice by mutableStateOf<Notice?>(null)
         private set
     var theme by mutableStateOf(ThemeChoice.entries.firstOrNull { it.name == settings.getString("theme", null) } ?: ThemeChoice.AUTO)
@@ -44,11 +44,11 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         private set
     var remind by mutableStateOf(settings.getBoolean("remind", false))
         private set
-    var lockEnabled by mutableStateOf(settings.getBoolean("lock", false))
-        private set
-    var locked by mutableStateOf(lockEnabled)
-    var lockHint by mutableStateOf("使用系统指纹、人脸或锁屏密码解锁")
-    var authTarget: Boolean? = null
+    val lockEnabled get() = app.appLock.enabled
+    val locked get() = app.appLock.locked
+    private val defaultLockHint = "使用系统指纹、人脸或锁屏密码解锁"
+    var lockHint by mutableStateOf(defaultLockHint)
+    private var pendingAuth: AppLockSession.Request? = null
     var document: Document? = null
     var picked by mutableStateOf<Pair<Document, Uri>?>(null)
     var now by mutableLongStateOf(System.currentTimeMillis())
@@ -107,17 +107,29 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         settings.edit { putBoolean("remind", value) }
         app.reconcileReminders()
     }
+
+    fun beginAuthentication(enable: Boolean?): Boolean {
+        // The system callback has no request ID. Keep its original target until it completes.
+        if (pendingAuth != null) return false
+        pendingAuth = app.appLock.request(enable)
+        return true
+    }
+    fun authenticationError(reason: String) {
+        pendingAuth = null
+        if (locked) lockHint = reason else message("验证已取消")
+    }
     fun authenticated() {
-        authTarget?.let { enabled ->
-            lockEnabled = enabled
-            settings.edit { putBoolean("lock", enabled) }
-        }
-        authTarget = null
-        locked = false
+        val request = pendingAuth ?: return
+        pendingAuth = null
+        app.checkDeviceLock()
+        app.appLock.authenticated(request)
+        lockHint = defaultLockHint
     }
 
     /** Only one write can be submitted at a time. Never log exception messages containing SQL arguments. */
-    fun change(success: String, after: () -> Unit = {}, work: Store.() -> Unit) {
+    fun change(
+        success: String, centeredSuccess: Boolean = false, after: () -> Unit = {}, work: Store.() -> Unit
+    ) {
         if (busy || locked) return
         writing = true
         viewModelScope.launch {
@@ -137,7 +149,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
             tick()
             refresh()
             after()
-            if (success.isNotEmpty()) message(success)
+            if (success.isNotEmpty()) notice = Notice(success, page, tab, centeredSuccess)
             app.reconcileReminders()
         }
     }

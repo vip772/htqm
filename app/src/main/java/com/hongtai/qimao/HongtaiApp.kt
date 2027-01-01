@@ -1,8 +1,14 @@
 package com.hongtai.qimao
 
 import android.app.Application
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.hongtai.qimao.data.Store
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +21,44 @@ class HongtaiApp : Application() {
     val db by lazy { Store(this) }
     val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    internal val appLock: AppLockSession by lazy {
+        val enabled = prefs.getBoolean("lock", false)
+        if (enabled) watchKeyguard()
+        AppLockSession(enabled) { active ->
+            if (active) watchKeyguard() else unregisterReceiver(screenEvents)
+            prefs.edit { putBoolean("lock", active) }
+        }
+    }
+
+    // Application scope also covers a stopped Activity, the external camera and the file picker.
+    internal val screenEvents: BroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> checkDeviceLock()
+                // Delivery can be deferred until the app returns, after the keyguard has gone.
+                Intent.ACTION_USER_PRESENT -> appLock.observeKeyguard(showing = false, dismissed = true)
+            }
+        }
+    }
+
+    private fun watchKeyguard() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        // All three actions are protected broadcasts. System UI can send USER_PRESENT under
+        // its own UID, so the receiver must accept that sender as well as the system server.
+        ContextCompat.registerReceiver(this, screenEvents, filter, ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    internal fun checkDeviceLock() {
+        // Screen off can precede the system lock delay. Check the actual keyguard each time.
+        val guard = keyguard
+        appLock.observeKeyguard(guard?.isDeviceLocked == true || guard?.isKeyguardLocked == true)
+    }
 
     private lateinit var cleanCaptures: Job
 

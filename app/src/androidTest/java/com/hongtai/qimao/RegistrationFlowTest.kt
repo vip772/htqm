@@ -82,6 +82,36 @@ class RegistrationFlowTest {
         }
     }
 
+    @Test fun newVisitConfirmationIsCenteredAndNeverMovesTheDayPanel() {
+        phase = "save confirmation"
+        tag("add-visit").performClick()
+        tag("phone").performTextInput("0002" + phone.takeLast(7))
+        tag("name").performTextInput("虚构提示样例")
+        tag("kind-NORMAL").performScrollTo().performClick()
+        val save = tag("submit").performScrollTo()
+        val text = "进店记录已保存"
+        ui.mainClock.autoAdvance = false
+        try {
+            save.performClick()
+            await("daily list and transient confirmation") {
+                ui.mainClock.advanceTimeByFrame()
+                ui.onAllNodesWithTag("yesterday").fetchSemanticsNodes().isNotEmpty() &&
+                    ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+            val center = ui.onRoot().fetchSemanticsNode().boundsInRoot.center
+            val notice = ui.onNodeWithText(text).assertIsDisplayed().assertHasNoClickAction()
+                .fetchSemanticsNode().boundsInRoot.center
+            assertEquals(center.x, notice.x, 1f)
+            assertEquals(center.y, notice.y, 1f)
+            val before = ui.onNodeWithTag("yesterday").fetchSemanticsNode().boundsInRoot
+            ui.mainClock.advanceTimeBy(2_200L)
+            ui.onNodeWithText(text).assertDoesNotExist()
+            assertEquals(before, ui.onNodeWithTag("yesterday").fetchSemanticsNode().boundsInRoot)
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun mainWindowAllowsScreenCapture() {
         tag("yesterday").assertIsDisplayed()
         ui.runOnIdle {

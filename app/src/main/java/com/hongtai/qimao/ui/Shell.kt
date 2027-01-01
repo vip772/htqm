@@ -5,6 +5,7 @@ package com.hongtai.qimao.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,12 +19,17 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hongtai.qimao.Document
 import com.hongtai.qimao.LedgerModel
 import com.hongtai.qimao.Page
 import com.hongtai.qimao.Tab
+import kotlinx.coroutines.delay
 
 private val LocalDirty = staticCompositionLocalOf<MutableState<Boolean>> { error("No edit state") }
 
@@ -91,8 +97,39 @@ private fun title(page: Page?, tab: Tab) = when (page) {
 @Composable fun Ledger(
     vm: LedgerModel, onLock: (Boolean) -> Unit, onDocument: (Document) -> Unit, onPhoto: (Intent) -> Unit
 ) {
+    val host = remember(vm.page, vm.tab) { SnackbarHostState() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        LedgerScaffold(vm, host, onLock, onDocument, onPhoto)
+        Notices(vm, host)
+    }
+}
+
+@Composable private fun Notices(vm: LedgerModel, host: SnackbarHostState) {
+    val notice = vm.notice ?: return
+    val current = notice.page == vm.page && notice.tab == vm.tab
+    LaunchedEffect(notice, host) {
+        if (current) {
+            if (notice.centered) delay(2_000L) else host.showSnackbar(notice.text)
+        }
+        vm.consume(notice)
+    }
+    if (current && notice.centered) {
+        DisposableEffect(notice) { onDispose { vm.consume(notice) } }
+        // Text has no pointer handler, so gestures still reach the screen underneath.
+        Text(notice.text, Modifier.padding(horizontal = 24.dp)
+            .background(MaterialTheme.colorScheme.inverseSurface, MaterialTheme.shapes.medium)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.inverseOnSurface, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable private fun LedgerScaffold(
+    vm: LedgerModel, host: SnackbarHostState, onLock: (Boolean) -> Unit,
+    onDocument: (Document) -> Unit, onPhoto: (Intent) -> Unit
+) {
     val page = vm.page
-    val host = remember(page, vm.tab) { SnackbarHostState() }
     val roots = rememberSaveableStateHolder()
     val dirty = remember(page) { mutableStateOf(false) }
     var warn by remember(page) { mutableStateOf(false) }
@@ -102,30 +139,25 @@ private fun title(page: Page?, tab: Tab) = when (page) {
         }
     }
     BackHandler(enabled = page != null || vm.tab != Tab.VISITS || vm.busy, onBack = goBack)
-    val notice = vm.notice
-    LaunchedEffect(notice, host) {
-        if (notice != null) {
-            if (notice.page == page && notice.tab == vm.tab) host.showSnackbar(notice.text)
-            vm.consume(notice)
-        }
-    }
     CompositionLocalProvider(LocalLedger provides vm, LocalDirty provides dirty) {
         Scaffold(modifier = Modifier.fillMaxSize().imePadding(),
             topBar = {
                 Column {
-                    TopAppBar(title = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (page == null && vm.tab == Tab.VISITS) Logo()
-                            Text(title(page, vm.tab), fontWeight = FontWeight.Bold)
-                        }
-                    }, navigationIcon = {
-                        if (page != null) IconButton(onClick = goBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                    }, actions = {
-                        if (page == null && vm.tab == Tab.VISITS) {
-                            IconButton(onClick = { vm.tab = Tab.PEOPLE }) { Icon(Icons.Default.Search, "查找客户") }
-                        }
-                    })
-                    if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Box {
+                        TopAppBar(title = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (page == null && vm.tab == Tab.VISITS) Logo()
+                                Text(title(page, vm.tab), fontWeight = FontWeight.Bold)
+                            }
+                        }, navigationIcon = {
+                            if (page != null) IconButton(onClick = goBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                        }, actions = {
+                            if (page == null && vm.tab == Tab.VISITS) {
+                                IconButton(onClick = { vm.tab = Tab.PEOPLE }) { Icon(Icons.Default.Search, "查找客户") }
+                            }
+                        })
+                        if (vm.busy) LinearProgressIndicator(Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+                    }
                     // Reserve space: a bottom overlay can intercept the next form's Save action.
                     key(host) { SnackbarHost(host, Modifier.fillMaxWidth()) }
                 }

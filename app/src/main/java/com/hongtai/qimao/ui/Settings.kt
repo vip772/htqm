@@ -63,19 +63,13 @@ import com.hongtai.qimao.data.*
         if (!allowed) vm.message("未获得通知权限，仍可在跟进页查看待办")
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(formPadding), verticalArrangement = spacing) {
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Logo()
-                Column { Heading("宏泰汽贸"); Hint("本机离线版  ${BuildConfig.VERSION_NAME}") }
-            }
-            Hint("客户资料仅保存在本机。卸载或清除数据前，请先做好加密备份。")
-        }
+        Panel { Heading("宏泰汽贸") }
         Panel {
             Heading("显示与隐私")
             Chips { for (t in ThemeChoice.entries) FilterChip(t == vm.theme, { vm.appearance(t) }, { Text(t.title) }) }
             SettingSwitch("隐藏电话中间号码", vm.mask, vm::privacy)
             SettingSwitch("应用锁", vm.lockEnabled, onLock)
-            Hint("应用锁使用手机系统锁屏密码或生物识别。切至后台后再次打开需验证。")
+            Hint("手机锁屏后，再次进入应用时需要验证。")
         }
         Panel {
             Heading("跟进提醒")
@@ -100,11 +94,15 @@ import com.hongtai.qimao.data.*
         }
         Panel {
             Heading("本机数据")
+            Hint("请在系统选择器中选本地存储。加密备份含进店图片和回收站内容；Excel 不含图片和回收站，不能用于恢复。")
             SettingLink("加密备份") { onDocument(Document.BACKUP) }
             SettingLink("恢复备份") { onDocument(Document.RESTORE) }
             SettingLink("导出 Excel") { export = true }
             SettingLink("回收站") { vm.open(Page.Trash) }
-            Hint("请在系统选择器中选本地存储。加密备份含进店图片和回收站内容；Excel 不含图片和回收站，不能用于恢复。")
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("版本号", Modifier.weight(1f))
+                Text(BuildConfig.VERSION_NAME, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
     if (export) Confirm("导出未加密的 Excel？",

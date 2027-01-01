@@ -4,13 +4,13 @@
 
 [![Android](https://github.com/vip772/htqm/actions/workflows/android.yml/badge.svg)](https://github.com/vip772/htqm/actions/workflows/android.yml)
 
-Android 单店离线进店登记本。版本 **1.0.2（3）**，包名 `com.hongtai.qimao`，支持 Android 8.0 / API 26 及以上。Kotlin、Jetpack Compose、Material 3 和本机 SQLite。
+Android 单店离线进店登记本。版本 **1.0.3（4）**，包名 `com.hongtai.qimao`，支持 Android 8.0 / API 26 及以上。Kotlin、Jetpack Compose、Material 3 和本机 SQLite。
 
 ## 获取安装包
 
-打开 [Android 构建记录](https://github.com/vip772/htqm/actions/workflows/android.yml)，选择对应 `main` 提交的成功运行，在 Artifacts 下下载 **宏泰汽贸-1.0.2.apk**。每次推送只发布一个正式签名 APK，保留 30 天。升级前先做加密备份，再直接覆盖安装，不要卸载旧版。
+打开 [Android 构建记录](https://github.com/vip772/htqm/actions/workflows/android.yml)，选择对应 `main` 提交的成功运行，在 Artifacts 下下载 **宏泰汽贸-1.0.3.apk**。每次推送只发布一个正式签名 APK，保留 30 天。升级前先做加密备份，再直接覆盖安装，不要卸载旧版。
 
-1.0.2 新增进店图片附件、全屏预览和含图片的流式加密备份。升级保留旧档案和登记时间。
+1.0.3 将新登记和再次进店的保存提示改为屏幕居中短暂显示。可在「设置 → 本机数据 → 回收站」下方查看版本号。从 1.0.2 覆盖升级沿用原有数据库和含图片的加密备份格式。
 
 ## 第一次使用
 
@@ -49,6 +49,7 @@ Android 单店离线进店登记本。版本 **1.0.2（3）**，包名 `com.hong
 - 正式应用不申请联网、通讯录、通话记录、直接拨号或广泛存储权限，不接入云同步或第三方统计。仅通过系统文件选择器读写用户选定的文件，请选择本机目录。
 - 允许系统截图、录屏。请在分享前检查姓名、号码和备注，勿在录屏时输入备份密码。系统身份验证界面仍遵循 Android 的安全策略。
 - 数据库位于应用私有目录，未另做整库加密；禁用系统自动备份和设备迁移。应用锁使用系统锁屏凭据或生物识别，不保存系统密码或指纹。请同时开启安全锁屏。
+- 开启应用锁后，验证成功即可在本次使用中切换应用、拍照或选图。手机锁屏后，再次进入需要验证。仅在内存中保留验证状态，进程被系统回收或应用重启后也需验证。临时把已解锁的手机交给他人前，请先锁屏。
 - 加密备份 `.htqm` 含业务数据、进店图片、常用选项和回收站，不含本机安全设置。使用 PBKDF2-HMAC-SHA256（600,000 次、独立随机盐）及 Tink 的 AES-256-GCM-HKDF 流式认证加密。新版不再把所有内容载入内存或限制整份备份为 16 MiB；图片较多时请预留充足的本机和目标存储空间。
 - 兼容 1.0.0 和 1.0.1 的旧备份。**恢复是全量替换，不是合并**，旧备份没有图片，恢复它会移除当前图片。请先另存当前备份并妥善保管密码；旧版应用不能读取新版备份。
 - Excel 导出为两张**明文**工作表，包含在用客户完整电话及进店、跟进信息，不含图片或回收站，不可当备份导入。号码遮挡只影响界面显示，不适用于编辑、拨号和导出。
@@ -65,6 +66,6 @@ Android 单店离线进店登记本。版本 **1.0.2（3）**，包名 `com.hong
 ```
 
 - `Android` 只由 `main` 推送触发。先做规则测试和 Lint，再直接构建已签名的 Release；签名、包名或权限校验失败不上传文件。详见 [正式签名和升级](docs/release.md)。
-- [Android regression tests](https://github.com/vip772/htqm/actions/workflows/verify.yml) 仅在 PR 或手动触发时运行。独立 Android 14 模拟器使用临时 `.debug` 应用，覆盖数据库升级、备份兼容与回滚、图片关联及模拟选图/拍照回调、Excel、登记、分组和截图限制检查；不访问正式签名环境，不上传任何包。
+- [Android regression tests](https://github.com/vip772/htqm/actions/workflows/verify.yml) 仅在 PR 或手动触发时运行。独立 Android 14 模拟器使用临时 `.debug` 应用，覆盖数据库升级、备份兼容与回滚、图片关联及模拟选图/拍照回调、Excel、登记、提示位置、设置、应用锁状态切换、分组和截图限制检查；不访问正式签名环境，不上传任何包。
 - “宏泰”字形取自 Noto Sans SC Black（SIL OFL 1.1），转为矢量轮廓，不依赖设备字体。
 - [协作约定](AGENTS.md) · [验收清单](docs/acceptance.md)

@@ -162,14 +162,18 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
                 vm.message(if (found.removed == null) "请先确认已有档案" else "请先从回收站恢复客户")
             } else {
                 val draft = Draft(owner?.name ?: name, phone, kind, date, time, model, budget, note, due, tag)
-                vm.change(if (prior == null) "进店记录已保存" else "进店记录已更新", after = {
-                    vm.back()
-                    if (vm.page == null) {
-                        vm.day = draft.day
-                        vm.dayFilter = null
-                        vm.tab = Tab.VISITS
+                vm.change(
+                    if (prior == null) "进店记录已保存" else "进店记录已更新",
+                    centeredSuccess = prior == null,
+                    after = {
+                        vm.back()
+                        if (vm.page == null) {
+                            vm.day = draft.day
+                            vm.dayFilter = null
+                            vm.tab = Tab.VISITS
+                        }
                     }
-                }) { save(draft, owner?.id, prior?.id, photoEdits) }
+                ) { save(draft, owner?.id, prior?.id, photoEdits) }
             }
         }
     }
