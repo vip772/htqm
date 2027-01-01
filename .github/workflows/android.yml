@@ -27,6 +27,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Put Android command-line tools on PATH
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools'
       - name: Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Unit and database tests
@@ -56,6 +60,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Put Android command-line tools on PATH
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools'
       - name: Prepare disposable Android device
         run: |
           sudo chown "$USER" /dev/kvm
