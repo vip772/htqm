@@ -154,6 +154,7 @@ private val dayTitle = DateTimeFormatter.ofPattern("yyyy年M月d日  E", Locale.
                 }
                 CallButton(person)
             }
+            if (history) VisitThumbnails(visit, compact = true)
         }
     }
 }

@@ -104,7 +104,7 @@ import com.hongtai.qimao.data.*
             SettingLink("恢复备份") { onDocument(Document.RESTORE) }
             SettingLink("导出 Excel") { export = true }
             SettingLink("回收站") { vm.open(Page.Trash) }
-            Hint("请在系统选择器中选本地存储。备份含回收站内容；Excel 不含回收站，且不是恢复文件。")
+            Hint("请在系统选择器中选本地存储。加密备份含进店图片和回收站内容；Excel 不含图片和回收站，不能用于恢复。")
         }
     }
     if (export) Confirm("导出未加密的 Excel？",
@@ -123,8 +123,8 @@ import com.hongtai.qimao.data.*
     AlertDialog(onDismissRequest = { vm.picked = null }, title = { Text(doc.title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = spacing) {
             Text(when (doc) {
-                Document.BACKUP -> "请设置独立的强密码并妥善保管，丢失后无法恢复。备份包括客户、进店、跟进、回收站和常用选项。"
-                Document.RESTORE -> "恢复成功后将替换本机所有客户、进店、跟进、回收站和常用选项。建议先备份当前数据。"
+                Document.BACKUP -> "请设置独立的强密码并妥善保管，丢失后无法恢复。备份含客户、进店及其图片、跟进、回收站和常用选项。图片较多时请预留足够空间。"
+                Document.RESTORE -> "恢复将替换本机所有档案、进店及图片、跟进、回收站和常用选项。旧版备份不含图片，恢复后现有图片会被移除。请先备份。"
                 Document.EXCEL -> "将把两张未加密的工作表写入选中的本地文件。"
             })
             if (!excel) {
@@ -196,7 +196,7 @@ import com.hongtai.qimao.data.*
         }
     }
     deleting?.let { p ->
-        Confirm("永久删除 ${p.name}？", "档案、进店和跟进记录都将永久删除。本机操作无法撤销，已导出的文件不受影响。",
+        Confirm("永久删除 ${p.name}？", "档案、进店记录、图片和跟进事项都将永久删除。本机操作无法撤销，已导出的文件不受影响。",
             "永久删除", { deleting = null }, true) { vm.change("已永久删除") { purge(p.id) } }
     }
 }

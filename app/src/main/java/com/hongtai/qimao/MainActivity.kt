@@ -34,6 +34,11 @@ class MainActivity : FragmentActivity() {
         if (result.resultCode == RESULT_OK && doc != null && uri?.scheme == "content") model.picked = doc to uri
     }
 
+    // Always registered, including while the lock screen replaces the registration UI.
+    private val photos = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        model.photos.result(result.resultCode, result.data)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -66,7 +71,7 @@ class MainActivity : FragmentActivity() {
                     LockScreen(model.lockHint) { authenticate(null) }
                 } else {
                     holder.SaveableStateProvider("ledger") {
-                        Ledger(model, onLock = { authenticate(it) }, onDocument = ::chooseFile)
+                        Ledger(model, onLock = { authenticate(it) }, onDocument = ::chooseFile, onPhoto = { photos.launch(it) })
                     }
                 }
             }

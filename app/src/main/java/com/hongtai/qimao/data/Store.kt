@@ -12,6 +12,7 @@ import java.time.LocalDateTime
 
 internal const val PEOPLE = "p.id,p.name,p.phone,p.star,p.tag,p.removed"
 internal const val VISITS = "v.id,v.person,v.at,v.created,v.kind,v.model,v.budget,v.note"
+internal const val PHOTO_COUNT = "(SELECT COUNT(*) FROM visit_photos i WHERE i.visit=v.id)"
 internal const val TASKS = "t.id,t.person,t.due,t.done,t.result,t.note"
 internal const val ACTIVE_TASKS = "tasks t JOIN people p ON p.id=t.person WHERE p.removed IS NULL"
 
@@ -25,16 +26,16 @@ internal fun SQLiteDatabase.number(sql: String, vararg args: String): Long =
     DatabaseUtils.longForQuery(this, sql, args)
 internal fun Cursor.optionalLong(i: Int) = if (isNull(i)) null else getLong(i)
 internal fun Cursor.person() = Person(getLong(0), getString(1), getString(2), getInt(3) == 1, getString(4), optionalLong(5))
-internal fun Cursor.visit(i: Int = 0) = Visit(
+internal fun Cursor.visit(i: Int = 0, photoCount: Int = 0) = Visit(
     getLong(i), getLong(i + 1), LocalDateTime.parse(getString(i + 2), stampFormat), getLong(i + 3),
-    Kind.valueOf(getString(i + 4)), getString(i + 5), getString(i + 6), getString(i + 7)
+    Kind.valueOf(getString(i + 4)), getString(i + 5), getString(i + 6), getString(i + 7), photoCount
 )
 internal fun Cursor.task(i: Int = 0) = Task(getLong(i), getLong(i + 1), getLong(i + 2),
     optionalLong(i + 3), getString(i + 4), getString(i + 5))
 
 /** One helper per application. All calls (including reads and backups) run off the main thread. */
 class Store(context: Context, name: String? = "showroom.db", private val clock: Clock = Clock.systemUTC()) :
-    SQLiteOpenHelper(context.applicationContext, name, null, 1) {
+    SQLiteOpenHelper(context.applicationContext, name, null, 2) {
     override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -47,6 +48,7 @@ class Store(context: Context, name: String? = "showroom.db", private val clock: 
             at TEXT NOT NULL, created INTEGER NOT NULL, kind TEXT NOT NULL, model TEXT NOT NULL,
             budget TEXT NOT NULL, note TEXT NOT NULL
         )""")
+        db.createPhotoTable()
         db.execSQL("CREATE INDEX visit_date ON visits(at DESC,id DESC)")
         db.execSQL("CREATE INDEX visit_customer ON visits(person,at DESC,id DESC)")
         db.execSQL("""CREATE TABLE tasks (
@@ -60,7 +62,8 @@ class Store(context: Context, name: String? = "showroom.db", private val clock: 
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("Missing migration: $oldVersion → $newVersion")
+        check(oldVersion == 1 && newVersion == 2) { "Missing migration: $oldVersion → $newVersion" }
+        db.createPhotoTable()
     }
 
     fun findPhone(input: String): Person? {
@@ -73,11 +76,13 @@ class Store(context: Context, name: String? = "showroom.db", private val clock: 
     ) { person() }.singleOrNull() ?: throw InputError("客户不存在或已移至回收站")
 
     fun visit(id: Long, customer: Long): Visit = readableDatabase.select(
-        "SELECT $VISITS FROM visits v WHERE v.id=? AND v.person=?", listOf("$id", "$customer")
-    ) { visit() }.singleOrNull() ?: throw InputError("未找到这次进店记录")
+        "SELECT $VISITS,$PHOTO_COUNT FROM visits v WHERE v.id=? AND v.person=?", listOf("$id", "$customer")
+    ) { visit(photoCount = getInt(8)) }.singleOrNull() ?: throw InputError("未找到这次进店记录")
 
     /** A repeated phone must be explicitly linked by ID; a stale lookup never silently merges people. */
-    fun save(draft: Draft, existing: Long? = null, editing: Long? = null): Long = writableDatabase.transaction {
+    fun save(
+        draft: Draft, existing: Long? = null, editing: Long? = null, photos: List<VisitPhoto>? = null
+    ): Long = writableDatabase.transaction {
         val stamp = clock.millis()
         val now = stamp.localTime()
         draft.validate(now)
@@ -94,15 +99,18 @@ class Store(context: Context, name: String? = "showroom.db", private val clock: 
             "at" to at, "kind" to requireNotNull(draft.kind).name, "model" to draft.model.trim(),
             "budget" to draft.budget.trim(), "note" to draft.note.trim()
         )
-        if (editing == null) {
+        val visitId = if (editing == null) {
             values.put("person", owner)
             values.put("created", stamp)
-            insertOrThrow("visits", null, values)
+            val id = insertOrThrow("visits", null, values)
             draft.followAt?.let { insertPlan(owner, it, stamp) }
+            id
         } else {
             checkInput(existing != null && draft.followAt == null, "只能修改原客户的进店记录")
             checkInput(update("visits", values, "id=? AND person=?", arrayOf("$editing", "$owner")) == 1, "进店记录已变化")
+            editing
         }
+        if (photos != null) savePhotos(visitId, photos)
         owner
     }
 

@@ -28,8 +28,8 @@ fun Store.dayPage(day: LocalDate, kind: Kind?, size: Int, offset: Int = 0): Visi
     val where = if (kind != null) " AND v.kind=?" else ""
     val args = listOfNotNull(day.toString(), day.plusDays(1).toString(), kind?.name, (size + 1).toString(), offset.toString())
     val entries = readableDatabase.select(
-        "SELECT $PEOPLE,$VISITS FROM $JOINED $BETWEEN$where$ORDERED LIMIT ? OFFSET ?", args
-    ) { Entry(person(), visit(6)) }
+        "SELECT $PEOPLE,$VISITS,$PHOTO_COUNT FROM $JOINED $BETWEEN$where$ORDERED LIMIT ? OFFSET ?", args
+    ) { Entry(person(), visit(6, photoCount = getInt(14))) }
     return VisitPage(entries.take(size), entries.size > size)
 }
 
@@ -65,7 +65,7 @@ fun Store.search(f: Filter = Filter(), limit: Int = 81): List<Entry> {
 fun Store.detail(id: Long): Detail = readableDatabase.transaction {
     val args = listOf(id.toString())
     Detail(person(id),
-        select("SELECT $VISITS FROM visits v WHERE v.person=?$ORDERED", args) { visit() },
+        select("SELECT $VISITS,$PHOTO_COUNT FROM visits v WHERE v.person=?$ORDERED", args) { visit(photoCount = getInt(8)) },
         select("SELECT $TASKS FROM tasks t WHERE t.person=? ORDER BY coalesce(t.done,t.due) DESC,t.id DESC", args) { task() }
     )
 }

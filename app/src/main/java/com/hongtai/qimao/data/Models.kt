@@ -66,7 +66,8 @@ fun LocalDate.millis(zone: ZoneId = ZoneId.systemDefault()) = atStartOfDay(zone)
 data class Person(val id: Long, val name: String, val phone: String, val star: Boolean,
                   val tag: String, val removed: Long?)
 data class Visit(val id: Long, val person: Long, val at: LocalDateTime, val created: Long,
-                 val kind: Kind, val model: String, val budget: String, val note: String)
+                 val kind: Kind, val model: String, val budget: String, val note: String,
+                 val photoCount: Int = 0)
 data class Entry(val person: Person, val visit: Visit, val visits: Int = 1)
 data class Task(val id: Long, val person: Long, val due: Long, val done: Long?,
                 val result: String, val note: String)

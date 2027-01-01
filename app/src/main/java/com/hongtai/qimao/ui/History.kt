@@ -103,6 +103,7 @@ private data class ActivityLine(val at: LocalDateTime, val visit: Visit? = null,
             Text("车型  ${visit.model.ifEmpty { "未填写" }}")
             if (visit.budget.isNotBlank()) Text("预算  ${visit.budget}")
             if (visit.note.isNotBlank()) Text(visit.note)
+            VisitThumbnails(visit)
             Hint("登记时间  ${visit.created.localTime().format(stampFormat)}")
             Row {
                 TextButton(onClick = { vm.open(Page.Register(visit.at.toLocalDate(), visit.person, visit.id)) }) { Text("编辑记录") }
@@ -110,7 +111,7 @@ private data class ActivityLine(val at: LocalDateTime, val visit: Visit? = null,
             }
         }
     }
-    if (delete) Confirm("删除这一次进店记录？", "不删除客户和跟进事项。此操作不经过回收站，无法撤销。",
+    if (delete) Confirm("删除这一次进店记录？", "本次备注和图片会一并删除，不影响其他进店和跟进。此操作无法撤销。",
         "删除此次", { delete = false }, true) { vm.change("记录已删除") { removeVisit(visit.person, visit.id) } }
 }
 

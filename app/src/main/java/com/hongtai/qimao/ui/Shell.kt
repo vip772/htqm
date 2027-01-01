@@ -2,6 +2,7 @@
 
 package com.hongtai.qimao.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -87,7 +88,9 @@ private fun title(page: Page?, tab: Tab) = when (page) {
     }
 }
 
-@Composable fun Ledger(vm: LedgerModel, onLock: (Boolean) -> Unit, onDocument: (Document) -> Unit) {
+@Composable fun Ledger(
+    vm: LedgerModel, onLock: (Boolean) -> Unit, onDocument: (Document) -> Unit, onPhoto: (Intent) -> Unit
+) {
     val page = vm.page
     val host = remember(page, vm.tab) { SnackbarHostState() }
     val roots = rememberSaveableStateHolder()
@@ -148,7 +151,7 @@ private fun title(page: Page?, tab: Tab) = when (page) {
                                 Tab.SETTINGS -> SettingsScreen(onLock, onDocument)
                             }
                         }
-                        is Page.Register -> RegisterScreen(page)
+                        is Page.Register -> RegisterScreen(page, onPhoto)
                         is Page.Profile -> ProfileScreen(page)
                         is Page.Edit -> EditScreen(page.id)
                         is Page.Follow -> FollowScreen(page)

@@ -59,15 +59,23 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     var dayFilter by mutableStateOf<Kind?>(null)
     var tab by mutableStateOf(Tab.VISITS)
     var group by mutableStateOf(TaskGroup.OPEN)
-    var busy by mutableStateOf(false)
-        private set
+    internal val photos = PhotoEditor(app, viewModelScope, ::message)
+    val busy: Boolean get() = writing || photos.busy
+    private var writing by mutableStateOf(false)
     var version by mutableIntStateOf(0)
         private set
     private val routes = mutableStateListOf<Page>()
     val page: Page? get() = routes.lastOrNull()
 
     fun open(page: Page) { if (!busy && this.page != page) routes.add(page) }
-    fun back() { if (!busy && routes.isNotEmpty()) routes.removeAt(routes.lastIndex) }
+    fun back() {
+        if (busy || routes.isEmpty()) return
+        if (routes.removeAt(routes.lastIndex) is Page.Register) photos.discard()
+    }
+    override fun onCleared() {
+        photos.discard()
+        super.onCleared()
+    }
     fun message(text: String) { notice = Notice(text, page, tab) }
     fun consume(value: Notice) { if (notice === value) notice = null }
     fun refresh() { version++ }
@@ -111,7 +119,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     /** Only one write can be submitted at a time. Never log exception messages containing SQL arguments. */
     fun change(success: String, after: () -> Unit = {}, work: Store.() -> Unit) {
         if (busy || locked) return
-        busy = true
+        writing = true
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { db.work() }
@@ -124,7 +132,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
                 message("操作未完成，请检查文件、权限或剩余空间")
                 return@launch
             } finally {
-                busy = false
+                writing = false
             }
             tick()
             refresh()
@@ -144,6 +152,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         }
         change(success, after = {
             if (doc == Document.RESTORE) {
+                photos.discard()
                 routes.clear()
                 tab = Tab.VISITS
                 dayFilter = null

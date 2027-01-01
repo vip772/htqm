@@ -1,5 +1,6 @@
 package com.hongtai.qimao.ui
 
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,12 +26,12 @@ import kotlinx.coroutines.withContext
 
 private data class Defaults(val person: Person?, val edit: Visit?, val models: List<String>, val tags: List<String>)
 
-@Composable internal fun RegisterScreen(page: Page.Register) {
+@Composable internal fun RegisterScreen(page: Page.Register, onPhoto: (Intent) -> Unit) {
     Load(page, read = {
         val owner = page.person?.let { person(it) }
         val prior = page.visit?.let { visit(it, requireNotNull(owner).id) }
         Defaults(owner, prior, choices(Book.MODEL), choices(Book.TAG))
-    }) { defaults -> RegisterForm(page, defaults) }
+    }) { defaults -> RegisterForm(page, defaults, onPhoto) }
 }
 
 @Composable private fun Suggestions(options: List<String>, current: String, select: (String) -> Unit) {
@@ -57,7 +58,7 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
     }
 }
 
-@Composable private fun RegisterForm(page: Page.Register, defaults: Defaults) {
+@Composable private fun RegisterForm(page: Page.Register, defaults: Defaults, onPhoto: (Intent) -> Unit) {
     val vm = LocalLedger.current
     val context = LocalContext.current
     val prior = defaults.edit
@@ -75,7 +76,10 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
     var time by rememberSaveable { mutableStateOf(prior?.at?.toLocalTime()) }
     var due by rememberSaveable { mutableStateOf<Long?>(null) }
     var changed by rememberSaveable { mutableStateOf(false) }
-    Editing(changed)
+    val original = remember(prior) { prior?.photos().orEmpty() }
+    val photoEdits = vm.photos.edited
+    val pictures = photoEdits ?: original
+    Editing(changed || pictures != original)
     val key = phoneKey(phone)
     var match by remember(key) { mutableStateOf<Person?>(null) }
     LaunchedEffect(key, vm.version) {
@@ -127,6 +131,7 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
             Suggestions(defaults.models, model) { model = it; changed = true }
             Field("购车预算（如 12～15 万）", budget, 40) { budget = it; changed = true }
             Field("进店备注", note, 2000, multiline = true) { note = it; changed = true }
+            EditVisitPhotos(pictures, onPhoto)
         }
         Panel {
             Heading("进店日期与时间")
@@ -164,7 +169,7 @@ private data class Defaults(val person: Person?, val edit: Visit?, val models: L
                         vm.dayFilter = null
                         vm.tab = Tab.VISITS
                     }
-                }) { save(draft, owner?.id, prior?.id) }
+                }) { save(draft, owner?.id, prior?.id, photoEdits) }
             }
         }
     }

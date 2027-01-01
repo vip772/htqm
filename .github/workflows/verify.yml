@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   emulator:
-    name: Rules, lint, SQLite, transfer, registration and filters on Android 14
+    name: Rules, lint, SQLite, transfer, registration, filters and photos on Android 14
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -77,6 +77,6 @@ jobs:
                           print((error.get('message') or error.text or '')[:1200])
                   if not list(test.iter('skipped')):
                       seen.add((test.get('classname'), test.get('name')))
-          if len(seen) < 9:
-              raise SystemExit('Expected all nine database, transfer, registration, filter and capture cases to run')
+          if len(seen) < 15:
+              raise SystemExit('Expected all 15 database, transfer, registration, filter, capture and photo cases to run')
           PY

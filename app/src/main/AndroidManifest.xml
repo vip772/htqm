@@ -16,6 +16,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Hongtai"
         android:usesCleartextTraffic="false">
+        <provider
+            android:name=".VisitCameraProvider"
+            android:authorities="${applicationId}.visitphotos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/visit_camera" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

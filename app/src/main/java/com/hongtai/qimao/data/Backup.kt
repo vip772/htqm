@@ -2,20 +2,10 @@ package com.hongtai.qimao.data
 
 import android.content.ContentValues
 import androidx.core.database.sqlite.transaction
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.security.GeneralSecurityException
-import java.security.SecureRandom
 import java.time.LocalDateTime
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 
 // Versioned, fixed column order. No SQL, database pages, URI or executable content from an input file.
 private val layout = linkedMapOf(
@@ -24,34 +14,8 @@ private val layout = linkedMapOf(
     "tasks" to "id,person,due,done,result,note,notified",
     "choices" to "book,value"
 )
-private val magic = "HTQM01".toByteArray(Charsets.US_ASCII)
-private const val MAX_DATA = 16 * 1024 * 1024
-private const val SALT_SIZE = 16
-private const val IV_SIZE = 12
-private const val TAG_SIZE = 16
 
-private fun cipher(mode: Int, password: CharArray, salt: ByteArray, iv: ByteArray): Cipher {
-    checkInput(password.size in 8..128, "密码应为 8～128 位")
-    val spec = PBEKeySpec(password, salt, 600_000, 256)
-    try {
-        val raw = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        val key = try { SecretKeySpec(raw, "AES") } finally { raw.fill(0) }
-        return Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(mode, key, GCMParameterSpec(TAG_SIZE * 8, iv))
-            updateAAD(magic)
-        }
-    } finally {
-        spec.clearPassword()
-    }
-}
-
-fun Store.backup(output: OutputStream, password: CharArray) {
-    val random = SecureRandom()
-    val salt = ByteArray(SALT_SIZE).also(random::nextBytes)
-    val iv = ByteArray(IV_SIZE).also(random::nextBytes)
-    val cipher = cipher(Cipher.ENCRYPT_MODE, password, salt, iv)
-    val data = ByteArrayOutputStream()
-    val stream = DataOutputStream(data)
+fun Store.backup(output: OutputStream, password: CharArray) = writeBackup(output, password) { stream ->
     readableDatabase.transaction {
         layout.forEach { (table, columns) ->
             rawQuery("SELECT $columns FROM $table ORDER BY rowid", null).use { c ->
@@ -61,19 +25,20 @@ fun Store.backup(output: OutputStream, password: CharArray) {
                         stream.writeBoolean(!c.isNull(i))
                         if (!c.isNull(i)) stream.writeUTF(c.getString(i))
                     }
-                    checkInput(data.size() <= MAX_DATA, "数据超过本版 16 MiB 备份上限")
                 }
             }
         }
+        stream.writeLong(number("SELECT COUNT(*) FROM visit_photos"))
+        rawQuery("SELECT visit,slot,jpeg FROM visit_photos ORDER BY visit,slot", null).use { c ->
+            while (c.moveToNext()) {
+                val jpeg = c.getBlob(2)
+                stream.writeLong(c.getLong(0))
+                stream.writeByte(c.getInt(1))
+                stream.writeInt(jpeg.size)
+                stream.write(jpeg)
+            }
+        }
     }
-    checkInput(data.size() <= MAX_DATA, "数据超过本版 16 MiB 备份上限")
-    val plain = data.toByteArray()
-    val ciphertext = try { cipher.doFinal(plain) } finally { plain.fill(0) }
-    output.write(magic)
-    output.write(salt)
-    output.write(iv)
-    output.write(ciphertext)
-    output.flush()
 }
 
 private fun checkedRow(table: String, names: List<String>, input: DataInputStream): ContentValues {
@@ -109,40 +74,40 @@ private fun checkedRow(table: String, names: List<String>, input: DataInputStrea
     return row
 }
 
-/** Authenticate all bytes first, then replace all business tables in one rollback-safe transaction. */
-fun Store.restore(source: InputStream, password: CharArray) {
-    val input = DataInputStream(source)
-    val header = ByteArray(magic.size).also { input.readFully(it) }
-    checkInput(header.contentEquals(magic), "不是当前版本的宏泰汽贸备份")
-    val salt = ByteArray(SALT_SIZE).also { input.readFully(it) }
-    val iv = ByteArray(IV_SIZE).also { input.readFully(it) }
-    val ciphertext = ByteArrayOutputStream()
-    val buf = ByteArray(8192)
-    while (true) {
-        val n = input.read(buf)
-        if (n < 0) break
-        checkInput(n > 0 && ciphertext.size() + n <= MAX_DATA + TAG_SIZE, "备份文件无效或超过大小限制")
-        ciphertext.write(buf, 0, n)
-    }
-    val plain = try {
-        cipher(Cipher.DECRYPT_MODE, password, salt, iv).doFinal(ciphertext.toByteArray())
-    } catch (_: GeneralSecurityException) {
-        throw InputError("密码错误或备份已损坏，未更改数据")
-    }
-    try {
-        val stream = DataInputStream(ByteArrayInputStream(plain))
-        writableDatabase.transaction {
-            layout.keys.reversed().forEach { delete(it, null, null) }
-            layout.forEach { (table, columns) ->
-                val count = stream.readInt()
-                require(count in 0..plain.size / 4)
-                val names = columns.split(',')
-                repeat(count) { insertOrThrow(table, null, checkedRow(table, names, stream)) }
-            }
-            require(stream.read() == -1)
-            require(number("SELECT COUNT(*) FROM people p WHERE NOT EXISTS(SELECT 1 FROM visits WHERE person=p.id)") == 0L)
+/** Staged writes stay invisible until the format, references and final authentication all pass. */
+fun Store.restore(source: InputStream, password: CharArray) = readBackup(source, password) { stream, hasPhotos ->
+    // Reading the first record authenticates the first segment before touching the database.
+    val people = stream.readInt()
+    writableDatabase.transaction {
+        layout.keys.reversed().forEach { delete(it, null, null) }
+        layout.forEach { (table, columns) ->
+            val count = if (table == "people") people else stream.readInt()
+            require(count >= 0)
+            val names = columns.split(',')
+            repeat(count) { insertOrThrow(table, null, checkedRow(table, names, stream)) }
         }
-    } finally {
-        plain.fill(0)
+        if (hasPhotos) {
+            val count = stream.readLong()
+            require(count in 0..number("SELECT COUNT(*) FROM visits") * MAX_VISIT_PHOTOS)
+            var previous = 0L
+            var nextSlot = 0
+            for (i in 0L until count) {
+                val visit = stream.readLong()
+                if (visit != previous) {
+                    require(visit > previous)
+                    previous = visit
+                    nextSlot = 0
+                }
+                val slot = stream.readUnsignedByte()
+                require(slot == nextSlot && slot < MAX_VISIT_PHOTOS)
+                nextSlot++
+                val length = stream.readInt()
+                require(length in 1..MAX_JPEG_BYTES)
+                val photo = readBackupPhoto(ByteArray(length).also(stream::readFully))
+                insertPhoto(visit, slot, photo)
+            }
+        }
+        require(stream.read() == -1)
+        require(number("SELECT COUNT(*) FROM people p WHERE NOT EXISTS(SELECT 1 FROM visits WHERE person=p.id)") == 0L)
     }
 }
