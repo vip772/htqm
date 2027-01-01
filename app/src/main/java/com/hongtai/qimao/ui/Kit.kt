@@ -88,7 +88,7 @@ private val nightColors = darkColorScheme(
 @Composable internal fun Logo(large: Boolean = false) {
     Box(Modifier.size(if (large) 84.dp else 38.dp).clip(RoundedCornerShape(if (large) 22.dp else 11.dp))
         .background(Navy), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_ht), null, Modifier.requiredSize(if (large) 102.dp else 48.dp), tint = Color.Unspecified)
+        Icon(painterResource(R.drawable.ic_ht), null, Modifier.requiredSize(if (large) 116.dp else 54.dp), tint = Color.Unspecified)
     }
 }
 

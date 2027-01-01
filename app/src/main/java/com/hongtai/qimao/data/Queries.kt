@@ -8,16 +8,29 @@ private const val JOINED = "visits v JOIN people p ON p.id=v.person WHERE p.remo
 private const val ORDERED = " ORDER BY v.at DESC,v.id DESC"
 private const val BETWEEN = " AND v.at>=? AND v.at<?"
 
-fun Store.day(day: LocalDate, kind: Kind? = null, limit: Int = 81): DayList = readableDatabase.transaction {
+/** A single snapshot for the counters and each filter's first page. Switching chips needs no I/O. */
+fun Store.day(day: LocalDate, pageSize: Int = 60): DayList = readableDatabase.transaction {
     val args = listOf(day.toString(), day.plusDays(1).toString())
     val counts = select("""SELECT COUNT(*),COUNT(DISTINCT v.person),
         COUNT(DISTINCT CASE WHEN v.kind='INTENT' THEN v.person END) FROM $JOINED $BETWEEN""", args) {
         Triple(getInt(0), getInt(1), getInt(2))
     }.single()
+    val all = dayPage(day, null, pageSize)
+    val groups = Kind.entries.associateWith { kind ->
+        // Filtering just the newest page would miss older visits of less frequent kinds.
+        if (all.hasMore) dayPage(day, kind, pageSize)
+        else VisitPage(all.entries.filter { it.visit.kind == kind }, false)
+    }
+    DayList(counts.first, counts.second, counts.third, all, groups)
+}
+
+fun Store.dayPage(day: LocalDate, kind: Kind?, size: Int, offset: Int = 0): VisitPage {
     val where = if (kind != null) " AND v.kind=?" else ""
-    val entries = select("SELECT $PEOPLE,$VISITS FROM $JOINED $BETWEEN$where$ORDERED LIMIT ?",
-        args + listOfNotNull(kind?.name, limit.toString())) { Entry(person(), visit(6)) }
-    DayList(counts.first, counts.second, counts.third, entries)
+    val args = listOfNotNull(day.toString(), day.plusDays(1).toString(), kind?.name, (size + 1).toString(), offset.toString())
+    val entries = readableDatabase.select(
+        "SELECT $PEOPLE,$VISITS FROM $JOINED $BETWEEN$where$ORDERED LIMIT ? OFFSET ?", args
+    ) { Entry(person(), visit(6)) }
+    return VisitPage(entries.take(size), entries.size > size)
 }
 
 fun Store.visitDays(month: YearMonth): Set<LocalDate> = readableDatabase.select(

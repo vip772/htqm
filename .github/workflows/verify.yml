@@ -1,0 +1,82 @@
+name: Android regression tests
+
+# Device tests build their own disposable fixtures; they never sign or publish a package.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    name: Rules, lint, SQLite, transfer, registration and filters on Android 14
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Put Android command-line tools on PATH
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools'
+      - name: Prepare disposable Android device
+        run: |
+          sudo chown "$USER" /dev/kvm
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+      - name: Business rules and lint
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest :app:lintRelease
+      - name: Build disposable instrumentation fixtures
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Test on isolated emulator
+        timeout-minutes: 12
+        run: |
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-test"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name showroom --package 'system-images;android-34;google_apis;x86_64' --device pixel_6 --path "$ANDROID_AVD_HOME/showroom.avd"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -list-avds | grep -Fx showroom
+          adb start-server
+          "$emulator" -avd showroom -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none >"$RUNNER_TEMP/device.log" 2>&1 &
+          pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          for ((n=0; n<100; n++)); do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -50 "$RUNNER_TEMP/device.log"; exit 1; fi
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail -50 "$RUNNER_TEMP/device.log"; exit 1; }
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest
+      - name: Show instrumented results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          seen = set()
+          for path in Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'):
+              for test in ET.parse(path).iter('testcase'):
+                  print(test.get('classname'), test.get('name'))
+                  for error in test:
+                      if error.tag in ('error', 'failure'):
+                          print((error.get('message') or error.text or '')[:1200])
+                  if not list(test.iter('skipped')):
+                      seen.add((test.get('classname'), test.get('name')))
+          if len(seen) < 9:
+              raise SystemExit('Expected all nine database, transfer, registration, filter and capture cases to run')
+          PY

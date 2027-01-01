@@ -1,5 +1,6 @@
 package com.hongtai.qimao
 
+import android.view.WindowManager
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -46,6 +47,46 @@ class RegistrationFlowTest {
         tag("add-visit").assertExists()
         ui.onNodeWithTag("submit").assertDoesNotExist()
         see(name)
+    }
+
+    @Test fun dayFiltersKeepHeaderAndChipsMountedAndShowOnlyMatchingVisits() {
+        phase = "daily filters"
+        val sample = Draft("虚构筛选样例", "0001" + phone.takeLast(7), Kind.INTENT, LocalDate.now().minusDays(2))
+        val owner = store.save(sample)
+        val intent = store.detail(owner).visits.single().id
+        store.save(sample.copy(kind = Kind.NORMAL), owner)
+        val normal = store.detail(owner).visits.first().id
+        repeat(2) { tag("yesterday").performClick() }
+        tag("client-$normal").assertExists()
+        val header = tag("yesterday").fetchSemanticsNode().id
+        fun chip(label: String) = ui.onNode(hasText(label) and isSelectable())
+        val filters = chip("全部").fetchSemanticsNode().id
+        fun pick(label: String) {
+            chip(label).performScrollTo().performClick().assertIsSelected()
+            // A transient full-screen loader would dispose these nodes even if the query is fast.
+            assertEquals(header, ui.onNodeWithTag("yesterday").fetchSemanticsNode().id)
+            assertEquals(filters, chip("全部").fetchSemanticsNode().id)
+        }
+        repeat(2) {
+            pick(Kind.INTENT.title)
+            ui.onNodeWithTag("client-$intent").assertExists()
+            ui.onNodeWithTag("client-$normal").assertDoesNotExist()
+            pick(Kind.NORMAL.title)
+            ui.onNodeWithTag("client-$normal").assertExists()
+            ui.onNodeWithTag("client-$intent").assertDoesNotExist()
+            pick(Kind.DEAL.title)
+            pick(Kind.LOST.title)
+            ui.onNodeWithText("当天没有这类进店记录").assertExists()
+            pick("全部")
+            ui.onNodeWithTag("client-$normal").assertExists()
+        }
+    }
+
+    @Test fun mainWindowAllowsScreenCapture() {
+        tag("yesterday").assertIsDisplayed()
+        ui.runOnIdle {
+            assertEquals(0, ui.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     @Test fun manuallyClassifyThenLinkASecondVisitOnAnotherDay() {

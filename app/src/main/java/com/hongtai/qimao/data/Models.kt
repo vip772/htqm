@@ -96,7 +96,14 @@ data class Draft(
 
 data class Filter(val text: String = "", val kind: Kind? = null, val stars: Boolean = false,
                   val start: LocalDate? = null, val end: LocalDate? = null, val tag: String? = null)
-data class DayList(val total: Int, val unique: Int, val interested: Int, val entries: List<Entry>)
+data class VisitPage(val entries: List<Entry>, val hasMore: Boolean)
+
+data class DayList(
+    val total: Int, val unique: Int, val interested: Int,
+    private val all: VisitPage, private val groups: Map<Kind, VisitPage>
+) {
+    fun page(kind: Kind?): VisitPage = if (kind == null) all else groups.getValue(kind)
+}
 data class Report(
     val unique: Int, val visits: Int, val repeat: Int, val pending: Int,
     val byKind: Map<Kind, Int>, val trend: Map<String, Int>, val topModels: Map<String, Int>

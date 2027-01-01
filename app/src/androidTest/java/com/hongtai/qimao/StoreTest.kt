@@ -41,7 +41,7 @@ class StoreTest {
         assertEquals(today.minusDays(1), d.visits.last().at.toLocalDate())
         assertEquals(1, store.day(today).unique)
         assertEquals(2, store.day(today).total)
-        assertEquals(1, store.day(today, Kind.NORMAL).entries.size)
+        assertEquals(1, store.day(today).page(Kind.NORMAL).entries.size)
         assertEquals(1, store.day(today.minusDays(1)).total)
         assertEquals(2, store.visitDays(YearMonth.from(today)).size)
         assertEquals(id, store.search(Filter(text = "曾经", kind = Kind.INTENT)).single().person.id)
@@ -54,6 +54,27 @@ class StoreTest {
         assertEquals(1, report.repeat)
         assertEquals(mapOf(Kind.INTENT to 1), report.byKind)
         assertEquals(2, report.trend.size)
+    }
+
+    @Test fun dayFiltersCoverOlderVisitsAndPageIndependently() {
+        val owner = store.save(sample.copy(kind = Kind.INTENT))
+        repeat(3) { store.save(sample, owner) }
+        val visits = store.detail(owner).visits
+        val day = store.day(today, pageSize = 2)
+        assertEquals(4, day.total)
+        assertEquals(1, day.unique)
+        assertEquals(1, day.interested)
+        assertTrue(day.page(null).hasMore)
+        assertTrue(day.page(Kind.NORMAL).hasMore)
+        assertEquals(listOf(visits.last()), day.page(Kind.INTENT).entries.map { it.visit })
+        assertFalse(day.page(Kind.INTENT).hasMore)
+        assertTrue(day.page(Kind.DEAL).entries.isEmpty())
+        for (kind in listOf(null, Kind.NORMAL)) {
+            val first = day.page(kind)
+            val next = store.dayPage(today, kind, size = 2, offset = first.entries.size)
+            assertFalse(next.hasMore)
+            assertEquals(visits.filter { kind == null || it.kind == kind }, (first.entries + next.entries).map { it.visit })
+        }
     }
 
     @Test fun invalidSaveAndInvalidNextPlanRollback() {

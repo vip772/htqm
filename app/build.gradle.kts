@@ -13,8 +13,8 @@ android {
         applicationId = "com.hongtai.qimao"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -22,6 +22,22 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+    }
+    // Only the trusted main release step supplies this temporary file and password.
+    val releaseStore = providers.environmentVariable("HTQM_RELEASE_STORE")
+    if (releaseStore.isPresent) {
+        val official = signingConfigs.create("official") {
+            storeType = "PKCS12"
+            storeFile = file(releaseStore.get())
+            storePassword = providers.environmentVariable("HTQM_KEYSTORE_PASSWORD").get()
+            keyAlias = "htqm-release"
+            keyPassword = storePassword
+            enableV1Signing = false // minSdk 26
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
+        }
+        buildTypes.getByName("release").signingConfig = official
     }
     buildFeatures {
         compose = true

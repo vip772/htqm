@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hongtai.qimao.Page
 import com.hongtai.qimao.data.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -161,17 +164,34 @@ private val dayTitle = DateTimeFormatter.ofPattern("yyyy年M月d日  E", Locale.
 
 @Composable internal fun DailyScreen() {
     val vm = LocalLedger.current
-    val selected = vm.dayFilter
-    var count by rememberSaveable(vm.day, selected) { mutableIntStateOf(PAGE_SIZE) }
     val date = vm.day
-    val kind = selected
-    val limit = count
+    val kind = vm.dayFilter
     val state = rememberLazyListState()
-    LaunchedEffect(date, kind) { state.scrollToItem(0) }
-    Load(date, kind, limit, read = { day(date, kind, limit + 1) }) { list ->
+    LaunchedEffect(date) { state.scrollToItem(0) }
+    Load(date, read = { day(date, PAGE_SIZE) }) { list ->
+        // A filter change replaces just the rows, never the list, counters or scrolling chips.
+        var requested by rememberSaveable(date, kind) { mutableIntStateOf(PAGE_SIZE) }
+        var page by remember(date, kind, vm.version, list) { mutableStateOf(list.page(kind)) }
+        val current = page
+        val offset = current.entries.size
+        val additional = requested - offset
+        val loading = current.hasMore && additional > 0
+        if (loading) {
+            LaunchedEffect(date, kind, vm.version, list, additional) {
+                try {
+                    val next = withContext(Dispatchers.IO) { vm.db.dayPage(date, kind, additional, offset) }
+                    page = VisitPage(current.entries + next.entries, next.hasMore)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    requested = offset
+                    vm.message("无法加载更多进店记录，请重试")
+                }
+            }
+        }
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = listPadding, verticalArrangement = spacing) {
-            item { DayPanel(list) }
-            item {
+            item(key = "summary") { DayPanel(list) }
+            item(key = "day-filter") {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Heading(if (date == vm.today) "今日进店" else "当日进店")
@@ -181,12 +201,15 @@ private val dayTitle = DateTimeFormatter.ofPattern("yyyy年M月d日  E", Locale.
                     KindFilter(kind) { vm.dayFilter = it }
                 }
             }
-            if (list.entries.isEmpty()) item {
+            if (current.entries.isEmpty()) item {
                 if (kind != null) Empty("当天没有这类进店记录", "可切换到“全部”查看")
                 else Empty("当天还没有进店记录", "点击右下角登记进店")
             }
-            items(list.entries.take(limit), key = { it.visit.id }) { ClientCard(it, true) }
-            if (list.entries.size > limit) item { More { count += PAGE_SIZE } }
+            items(current.entries, key = { it.visit.id }) { ClientCard(it, true) }
+            if (current.hasMore) item {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else More { requested = offset + PAGE_SIZE }
+            }
         }
     }
 }
