@@ -14,7 +14,6 @@ import androidx.lifecycle.viewModelScope
 import com.hongtai.qimao.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -36,7 +35,9 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     private val app = application as HongtaiApp
     private val settings = app.prefs
     val db = app.db
-    val messages = Channel<String>(Channel.BUFFERED)
+    class Notice(val text: String, val page: Page?, val tab: Tab)
+    var notice by mutableStateOf<Notice?>(null)
+        private set
     var theme by mutableStateOf(ThemeChoice.entries.firstOrNull { it.name == settings.getString("theme", null) } ?: ThemeChoice.AUTO)
         private set
     var mask by mutableStateOf(settings.getBoolean("mask", false))
@@ -67,7 +68,8 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
 
     fun open(page: Page) { if (!busy && this.page != page) routes.add(page) }
     fun back() { if (!busy && routes.isNotEmpty()) routes.removeAt(routes.lastIndex) }
-    fun message(text: String) { messages.trySend(text) }
+    fun message(text: String) { notice = Notice(text, page, tab) }
+    fun consume(value: Notice) { if (notice === value) notice = null }
     fun refresh() { version++ }
     fun tick() {
         now = System.currentTimeMillis()

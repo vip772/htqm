@@ -77,6 +77,8 @@ class RegistrationFlowTest {
         see("回到今天")
         phase = "duplicate lookup"
         tag("add-visit").performClick()
+        tag("phone").assertExists()
+        ui.onNodeWithText("进店记录已保存").assertDoesNotExist()
         tag("phone").performTextInput(phone)
         tag("link-existing").performScrollTo().performClick()
         phase = "second save"

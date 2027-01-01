@@ -89,7 +89,7 @@ private fun title(page: Page?, tab: Tab) = when (page) {
 
 @Composable fun Ledger(vm: LedgerModel, onLock: (Boolean) -> Unit, onDocument: (Document) -> Unit) {
     val page = vm.page
-    val host = remember { SnackbarHostState() }
+    val host = remember(page, vm.tab) { SnackbarHostState() }
     val roots = rememberSaveableStateHolder()
     val dirty = remember(page) { mutableStateOf(false) }
     var warn by remember(page) { mutableStateOf(false) }
@@ -99,7 +99,13 @@ private fun title(page: Page?, tab: Tab) = when (page) {
         }
     }
     BackHandler(enabled = page != null || vm.tab != Tab.VISITS || vm.busy, onBack = goBack)
-    LaunchedEffect(vm) { for (message in vm.messages) host.showSnackbar(message) }
+    val notice = vm.notice
+    LaunchedEffect(notice, host) {
+        if (notice != null) {
+            if (notice.page == page && notice.tab == vm.tab) host.showSnackbar(notice.text)
+            vm.consume(notice)
+        }
+    }
     CompositionLocalProvider(LocalLedger provides vm, LocalDirty provides dirty) {
         Scaffold(modifier = Modifier.fillMaxSize().imePadding(),
             topBar = {
@@ -117,9 +123,10 @@ private fun title(page: Page?, tab: Tab) = when (page) {
                         }
                     })
                     if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    // Reserve space: a bottom overlay can intercept the next form's Save action.
+                    key(host) { SnackbarHost(host, Modifier.fillMaxWidth()) }
                 }
             }, bottomBar = { if (page == null) Tabs(vm) },
-            snackbarHost = { SnackbarHost(host) },
             floatingActionButton = {
                 if (page == null && (vm.tab == Tab.VISITS || vm.tab == Tab.PEOPLE)) {
                     ExtendedFloatingActionButton(onClick = {
